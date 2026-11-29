@@ -470,6 +470,7 @@ body:has(#yexx-concept) > footer {
 }
 
 /* ---- Fallback ------------------------------------------------------------- */
+.is-failed .yx-gl,
 .is-failed .yx-track,
 .is-failed .yx-hero,
 .is-failed .yx-story,
@@ -500,6 +501,11 @@ body:has(#yexx-concept) > footer {
   max-width: 320px;
   margin: 0 0 24px;
   line-height: 1.6;
+}
+.yx-fallback .yx-fallback-reason {
+  margin-top: -16px;
+  font-size: 12px;
+  opacity: 0.55;
 }
 
 /* ---- Responsive ----------------------------------------------------------- */

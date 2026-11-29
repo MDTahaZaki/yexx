@@ -334,13 +334,36 @@ export function createEngine(opts: EngineOptions): Engine {
     icons: Array.from(root.querySelectorAll<HTMLButtonElement>("[data-yx-icon]")),
   };
 
+  // Phones and small tablets: smaller textures, so the whole scene stays
+  // well inside mobile Safari's GPU/canvas memory budget.
+  const compact = Math.min(window.innerWidth, window.innerHeight) < 700 || window.matchMedia("(pointer: coarse)").matches;
+
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: compact ? "default" : "high-performance",
+      failIfMajorPerformanceCaveat: false,
+    });
   } catch (err) {
     opts.onError(err);
     return { destroy() {} };
   }
+
+  // Mobile browsers drop the GL context under memory pressure or when the tab
+  // is backgrounded. three.js restores it (it calls preventDefault on the
+  // loss); if it never comes back, show the fallback instead of a frozen page.
+  let lostTimer = 0;
+  const onLost = () => {
+    clearTimeout(lostTimer);
+    lostTimer = window.setTimeout(() => {
+      if (!disposed && document.visibilityState === "visible") opts.onError(new Error("WebGL context lost"));
+    }, 4000);
+  };
+  const onRestored = () => clearTimeout(lostTimer);
+  canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onRestored);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -392,8 +415,9 @@ export function createEngine(opts: EngineOptions): Engine {
   // ---- Background ---------------------------------------------------------
   const bgScene = new THREE.Scene();
   const bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const sharpTex = makeManifestoTexture(MANIFESTO, fonts.display, 5);
-  const softTex = makeManifestoTexture(MANIFESTO, fonts.display, 26);
+  const maniScale = compact ? 0.5 : 1;
+  const sharpTex = makeManifestoTexture(MANIFESTO, fonts.display, 5, maniScale);
+  const softTex = makeManifestoTexture(MANIFESTO, fonts.display, 26, maniScale);
   const bgU = {
     uTop: { value: new THREE.Vector3() },
     uBot: { value: new THREE.Vector3() },
@@ -426,7 +450,8 @@ export function createEngine(opts: EngineOptions): Engine {
 
   // ---- Shared can resources -------------------------------------------------
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const labelScale = window.innerWidth * (window.devicePixelRatio || 1) > 1300 ? 1 : 0.5;
+  // Full-size labels are ~14 MB each (8 editions); touch devices get half.
+  const labelScale = !compact && window.innerWidth * (window.devicePixelRatio || 1) > 1300 ? 1 : 0.5;
   const droplets = makeDropletNormalMap();
   const labels = EDITIONS.map((ed) => makeLabelTextures(ed, fonts, aniso, labelScale));
   const bodyGeo = new THREE.CylinderGeometry(CR, CR, BODY_H, 128, 1, true, -Math.PI / 2, TAU);
@@ -1203,8 +1228,16 @@ export function createEngine(opts: EngineOptions): Engine {
       cans[0].inner.add(rowGlow);
       const r = renderer as THREE.WebGLRenderer & { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> };
       if (r.compileAsync) {
-        await r.compileAsync(scene, camera);
-        await r.compileAsync(bgScene, bgCam);
+        // Some mobile drivers never report parallel-compile completion; cap
+        // the wait so the page always starts (anything unfinished compiles
+        // on first draw instead).
+        await Promise.race([
+          (async () => {
+            await r.compileAsync!(scene, camera);
+            await r.compileAsync!(bgScene, bgCam);
+          })(),
+          new Promise((res) => setTimeout(res, 10000)),
+        ]);
       } else {
         renderer.compile(scene, camera);
         renderer.compile(bgScene, bgCam);
@@ -1227,6 +1260,9 @@ export function createEngine(opts: EngineOptions): Engine {
   return {
     destroy() {
       disposed = true;
+      clearTimeout(lostTimer);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(scrambleRaf);
       clearTimeout(wheelSnap);

@@ -54,6 +54,7 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
+  const [failReason, setFailReason] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -62,6 +63,17 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
     if (!root || !canvas) return;
     let cancelled = false;
     let engine: { destroy(): void } | null = null;
+    const fail = (err: unknown) => {
+      console.error("[yexx-concept]", err);
+      if (cancelled) return;
+      setFailReason(err instanceof Error ? err.message : String(err));
+      setFailed(true);
+    };
+    // Never leave a phone on the loader: if the scene isn't up in 25 s,
+    // fall back to the static page.
+    const watchdog = window.setTimeout(() => {
+      if (!root.classList.contains("is-ready")) fail(new Error("3D scene took too long to start"));
+    }, 25000);
 
     (async () => {
       try {
@@ -87,19 +99,16 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
           canvas,
           fonts: { display: displayFamily, body: bodyFamily },
           reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-          onError: (err) => {
-            console.error("[yexx-concept]", err);
-            setFailed(true);
-          },
+          onError: fail,
         });
       } catch (err) {
-        console.error("[yexx-concept]", err);
-        if (!cancelled) setFailed(true);
+        fail(err);
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(watchdog);
       engine?.destroy();
     };
   }, [displayFamily]);
@@ -236,7 +245,8 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
           <Image src="/product/yexx-250ml-can.webp" alt="YEXX 250 ml can" width={525} height={965} priority />
           <div>
             <h1>YEXX</h1>
-            <p>This 3D experience needs WebGL, which isn&apos;t available in this browser.</p>
+            <p>The 3D can experience couldn&apos;t start on this device, so here&apos;s the can instead.</p>
+            {failReason && <p className="yx-fallback-reason">{failReason}</p>}
             <Link href="/shop" className="yx-btn yx-btn-solid">
               Shop YEXX
             </Link>

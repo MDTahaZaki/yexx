@@ -308,28 +308,33 @@ export function makeDropletNormalMap() {
  * shadowBlur (drawing the glyphs off-canvas and keeping only the shadow),
  * since ctx.filter isn't available in every Safari.
  */
-export function makeManifestoTexture(lines: readonly string[], font: string, blurPx: number) {
-  const c = makeCanvas(2048, 1024);
+export function makeManifestoTexture(lines: readonly string[], font: string, blurPx: number, scale = 1) {
+  // Everything is multiplied by `s` by hand rather than via ctx.scale():
+  // shadowBlur and shadowOffset are in device pixels and ignore the CTM.
+  const s = scale;
+  const W = Math.round(2048 * s);
+  const H = Math.round(1024 * s);
+  const c = makeCanvas(W, H);
   const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, 2048, 1024);
+  ctx.clearRect(0, 0, W, H);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const off = 4000;
+  const off = 4000 * s;
   ctx.shadowColor = "#fff";
-  ctx.shadowBlur = blurPx * 2;
+  ctx.shadowBlur = blurPx * 2 * s;
   ctx.shadowOffsetX = off;
   ctx.fillStyle = "#fff";
   lines.forEach((line, i) => {
-    ctx.font = `900 400px ${font}`;
+    ctx.font = `900 ${400 * s}px ${font}`;
     const w = ctx.measureText(line).width;
-    const size = Math.min(470, (400 * 1880) / w);
+    const size = Math.min(470 * s, (400 * s * 1880 * s) / w);
     ctx.font = `900 ${size}px ${font}`;
-    const y = 256 + i * 512 + size * 0.04;
+    const y = (256 + i * 512) * s + size * 0.04;
     if (blurPx <= 0) {
       ctx.shadowColor = "transparent";
-      ctx.fillText(line, 1024, y);
+      ctx.fillText(line, W / 2, y);
     } else {
-      ctx.fillText(line, 1024 - off, y);
+      ctx.fillText(line, W / 2 - off, y);
     }
   });
   const tex = new THREE.CanvasTexture(c);
