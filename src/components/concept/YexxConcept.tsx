@@ -69,11 +69,17 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
       setFailReason(err instanceof Error ? err.message : String(err));
       setFailed(true);
     };
-    // Never leave a phone on the loader: if the scene isn't up in 25 s,
+    // Boot timeline, shown in the fallback so a slow device can be diagnosed
+    // from a screenshot.
+    const t0 = performance.now();
+    const stages: string[] = [];
+    const mark = (s: string) => stages.push(`${s} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+    // Never leave a phone on the loader: if the scene isn't up in 45 s,
     // fall back to the static page.
     const watchdog = window.setTimeout(() => {
-      if (!root.classList.contains("is-ready")) fail(new Error("3D scene took too long to start"));
-    }, 25000);
+      if (!root.classList.contains("is-ready"))
+        fail(new Error(`3D scene took too long to start (${stages.join(" · ") || "no progress"})`));
+    }, 45000);
 
     (async () => {
       try {
@@ -92,14 +98,17 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
           ]),
           new Promise((r) => setTimeout(r, 3000)),
         ]);
+        mark("fonts");
         const { createEngine } = await import("./engine");
         if (cancelled) return;
+        mark("code");
         engine = createEngine({
           root,
           canvas,
           fonts: { display: displayFamily, body: bodyFamily },
           reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
           onError: fail,
+          onStage: mark,
         });
       } catch (err) {
         fail(err);

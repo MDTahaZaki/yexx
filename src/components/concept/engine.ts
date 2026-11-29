@@ -272,6 +272,8 @@ export interface EngineOptions {
   fonts: Fonts;
   reducedMotion: boolean;
   onError: (err: unknown) => void;
+  /** Boot progress, for diagnosing slow devices. */
+  onStage?: (stage: string) => void;
 }
 
 export interface Engine {
@@ -282,8 +284,8 @@ interface CanInstance {
   group: THREE.Group;
   inner: THREE.Group;
   body: THREE.Mesh;
-  bodyMat: THREE.MeshPhysicalMaterial;
-  metalMat: THREE.MeshPhysicalMaterial;
+  bodyMat: THREE.MeshStandardMaterial;
+  metalMat: THREE.MeshStandardMaterial;
   shadowMat: THREE.MeshBasicMaterial;
   uniforms: {
     uAux: { value: THREE.Texture };
@@ -337,6 +339,20 @@ export function createEngine(opts: EngineOptions): Engine {
   // Phones and small tablets: smaller textures, so the whole scene stays
   // well inside mobile Safari's GPU/canvas memory budget.
   const compact = Math.min(window.innerWidth, window.innerHeight) < 700 || window.matchMedia("(pointer: coarse)").matches;
+  const stage = (s: string) => opts.onStage?.(s);
+
+  // Phones get MeshStandardMaterial: the same shader family (so the label
+  // patch in onBeforeCompile still applies) without the clearcoat layer,
+  // which is the bulk of the compile time and fragment cost on mobile GPUs.
+  const pbr = (p: THREE.MeshPhysicalMaterialParameters): THREE.MeshStandardMaterial => {
+    if (!compact) return new THREE.MeshPhysicalMaterial(p);
+    const s: THREE.MeshPhysicalMaterialParameters = { ...p };
+    delete s.clearcoat;
+    delete s.clearcoatRoughness;
+    delete s.clearcoatNormalMap;
+    delete s.clearcoatNormalScale;
+    return new THREE.MeshStandardMaterial(s as THREE.MeshStandardMaterialParameters);
+  };
 
   let renderer: THREE.WebGLRenderer;
   try {
@@ -415,6 +431,7 @@ export function createEngine(opts: EngineOptions): Engine {
   // ---- Background ---------------------------------------------------------
   const bgScene = new THREE.Scene();
   const bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  stage("gl");
   const maniScale = compact ? 0.5 : 1;
   const sharpTex = makeManifestoTexture(MANIFESTO, fonts.display, 5, maniScale);
   const softTex = makeManifestoTexture(MANIFESTO, fonts.display, 26, maniScale);
@@ -454,10 +471,11 @@ export function createEngine(opts: EngineOptions): Engine {
   const labelScale = !compact && window.innerWidth * (window.devicePixelRatio || 1) > 1300 ? 1 : 0.5;
   const droplets = makeDropletNormalMap();
   const labels = EDITIONS.map((ed) => makeLabelTextures(ed, fonts, aniso, labelScale));
-  const bodyGeo = new THREE.CylinderGeometry(CR, CR, BODY_H, 128, 1, true, -Math.PI / 2, TAU);
+  const seg = compact ? 72 : 128;
+  const bodyGeo = new THREE.CylinderGeometry(CR, CR, BODY_H, seg, 1, true, -Math.PI / 2, TAU);
   bodyGeo.translate(0, BODY_Y0 + BODY_H / 2, 0);
-  const topGeo = new THREE.LatheGeometry(TOP_PROFILE, 112);
-  const botGeo = new THREE.LatheGeometry(BOTTOM_PROFILE, 112);
+  const topGeo = new THREE.LatheGeometry(TOP_PROFILE, compact ? 64 : 112);
+  const botGeo = new THREE.LatheGeometry(BOTTOM_PROFILE, compact ? 64 : 112);
   const tabGeo = makeTabGeometry();
   const blobTex = makeRadialTexture(1, 0.45);
   const blobGeo = new THREE.PlaneGeometry(1, 1);
@@ -471,7 +489,7 @@ export function createEngine(opts: EngineOptions): Engine {
     const e = i % EDITIONS.length;
     const ed = EDITIONS[e];
     const { map, aux } = labels[e];
-    const bodyMat = new THREE.MeshPhysicalMaterial({
+    const bodyMat = pbr({
       map,
       roughnessMap: aux,
       metalnessMap: aux,
@@ -505,7 +523,7 @@ export function createEngine(opts: EngineOptions): Engine {
     bodyMat.customProgramCacheKey = () => "yx-body";
 
     const lid = new THREE.Color(ed.lid);
-    const metalMat = new THREE.MeshPhysicalMaterial({
+    const metalMat = pbr({
       color: lid.clone(),
       metalness: 1,
       roughness: 0.27,
@@ -561,7 +579,7 @@ export function createEngine(opts: EngineOptions): Engine {
 
   // ---- Hero disc ------------------------------------------------------------
   const disc = new THREE.Group();
-  const discMat = new THREE.MeshPhysicalMaterial({
+  const discMat = pbr({
     color: "#ffffff",
     transparent: true,
     opacity: 0.22,
@@ -1226,6 +1244,7 @@ export function createEngine(opts: EngineOptions): Engine {
       cans.forEach((c) => (c.group.visible = true));
       rowGlow.visible = true;
       cans[0].inner.add(rowGlow);
+      stage("built");
       const r = renderer as THREE.WebGLRenderer & { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> };
       if (r.compileAsync) {
         // Some mobile drivers never report parallel-compile completion; cap
@@ -1243,6 +1262,7 @@ export function createEngine(opts: EngineOptions): Engine {
         renderer.compile(bgScene, bgCam);
       }
       if (disposed) return;
+      stage("shaders");
       // Snap the scroll spring to wherever the page was restored to.
       Y = window.scrollY / window.innerHeight;
       ready = true;
