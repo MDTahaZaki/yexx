@@ -47,6 +47,16 @@
   }
 }
 
+/* Indeterminate route-loading bar (see components/loading/Skeleton.tsx). */
+@keyframes loading-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

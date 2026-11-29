@@ -1,15 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { useCart } from "@/lib/cart-context";
 import { formatINR } from "@/lib/currency";
 import { type } from "@/config/brand";
-import { CloseIcon, TrashIcon } from "./icons";
+import { CloseIcon, SpinnerIcon, TrashIcon } from "./icons";
 import QuantityStepper from "./QuantityStepper";
 import SweepButton from "./SweepButton";
-import CheckoutForm from "./CheckoutForm";
 import OrderConfirmation from "./OrderConfirmation";
+
+// The drawer is mounted in the root layout, i.e. on every page — but the
+// checkout step (delivery form, zod schema, state list, Razorpay loader)
+// is only reached by a fraction of visitors. Split it into its own chunk
+// so it stays out of every page's initial bundle. `loadCheckout` is also
+// called when the drawer opens, so the chunk is usually already cached by
+// the time "Checkout" is clicked and the spinner never actually shows.
+const loadCheckout = () => import("./CheckoutForm");
+const CheckoutForm = dynamic(loadCheckout, {
+  ssr: false,
+  loading: () => (
+    <div className="flex flex-1 items-center justify-center" role="status">
+      <SpinnerIcon className="h-6 w-6 text-ink/40" />
+      <span className="sr-only">Loading checkout…</span>
+    </div>
+  ),
+});
 
 type Step = "cart" | "details" | "success";
 
@@ -48,6 +65,8 @@ export default function CartDrawer() {
     if (isOpen) {
       previouslyFocused.current = document.activeElement as HTMLElement | null;
       drawerRef.current?.focus();
+      // Warm the checkout chunk in the background (see loadCheckout).
+      void loadCheckout();
     } else {
       previouslyFocused.current?.focus();
       setStep("cart");

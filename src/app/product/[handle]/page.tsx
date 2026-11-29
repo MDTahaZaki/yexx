@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { findProduct, products } from "@/lib/products";
 import ProductDetail from "@/components/ProductDetail";
-import ReviewsSection from "@/components/ReviewsSection";
-import { createClient } from "@/lib/supabase/server";
+import ProductReviews from "@/components/ProductReviews";
+import { ReviewsSkeleton } from "@/components/loading/Skeleton";
 
 export function generateStaticParams() {
   return products.map((product) => ({ handle: product.handle }));
@@ -22,30 +23,18 @@ export async function generateMetadata(props: PageProps<"/product/[handle]">): P
 export default async function ProductPage(props: PageProps<"/product/[handle]">) {
   const { handle } = await props.params;
   const product = findProduct(handle);
+  // notFound() must run before any Suspense boundary starts streaming, so
+  // an unknown handle gets a real 404 status rather than a 200 soft-404.
+  // (This is also why this route deliberately has no loading.tsx — that
+  // would wrap the whole page and begin streaming before this line runs.)
   if (!product) notFound();
-
-  // Approved-only, RLS-enforced (reviews_select_own_or_approved) — works
-  // for a signed-out visitor too, since "status = 'approved'" doesn't
-  // require a matching auth.uid().
-  const supabase = await createClient();
-  const { data: reviews } = await supabase
-    .from("reviews")
-    .select("id, rating, title, body, created_at")
-    .eq("status", "approved")
-    .order("created_at", { ascending: false });
 
   return (
     <>
       <ProductDetail product={product} />
-      <ReviewsSection
-        reviews={(reviews ?? []).map((r) => ({
-          id: r.id,
-          rating: r.rating,
-          title: r.title,
-          body: r.body,
-          createdAt: r.created_at,
-        }))}
-      />
+      <Suspense fallback={<ReviewsSkeleton />}>
+        <ProductReviews />
+      </Suspense>
     </>
   );
 }
