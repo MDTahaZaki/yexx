@@ -1,0 +1,660 @@
+/* /concept: scroll-driven 3D can experience. Every visible layer is fixed and
+   driven from engine.ts; .yx-track is the only thing the browser scrolls. */
+
+/* The concept page brings its own nav, so hide the site-wide header and
+   footer while it is mounted. */
+body:has(#yexx-concept) > header,
+body:has(#yexx-concept) > footer {
+  display: none !important;
+}
+
+.yx-root {
+  --ink: #241f17;
+  --gold: #c6a664;
+  --gold-deep: #9c7c3e;
+  --bone: #f5f0e6;
+  --sand: #e2d2b3;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --disp: var(--font-yx-display), Impact, sans-serif;
+  --body: var(--font-space-grotesk), system-ui, sans-serif;
+  --fg: var(--ink);
+  --sc: 232 199 126;
+  --sg: 232 199 126;
+  position: relative;
+  color: var(--fg);
+  font-family: var(--body);
+  background: #e9dfcb;
+}
+.yx-root.is-dark {
+  --fg: var(--bone);
+}
+
+.yx-gl {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
+  display: block;
+  touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 1s var(--ease);
+  z-index: 0;
+}
+.is-ready .yx-gl {
+  opacity: 1;
+}
+
+.yx-track {
+  height: 805vh;
+}
+
+/* ---- Loader --------------------------------------------------------------- */
+.yx-loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.6s var(--ease);
+}
+.is-ready .yx-loader,
+.is-failed .yx-loader {
+  opacity: 0;
+}
+.yx-loader-mark {
+  width: 44px;
+  fill: var(--gold-deep);
+  animation: yx-pulse 1.4s ease-in-out infinite;
+}
+@keyframes yx-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.94);
+  }
+}
+
+/* ---- Nav ------------------------------------------------------------------ */
+.yx-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  opacity: 0;
+  transform: translateY(-12px);
+  transition: opacity 0.9s var(--ease), transform 0.9s var(--ease), color 0.5s var(--ease);
+  color: var(--fg);
+}
+.is-intro-ui .yx-nav {
+  opacity: 1;
+  transform: none;
+}
+.yx-logo {
+  font-family: var(--body);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 0.42em;
+  margin-right: -0.42em;
+  color: inherit;
+  text-decoration: none;
+}
+.yx-nav-right {
+  position: absolute;
+  right: 48px;
+  display: flex;
+  align-items: center;
+  gap: 34px;
+}
+.yx-menu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 32px;
+  min-height: 32px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: 700 13px/1 var(--body);
+  letter-spacing: 0.08em;
+}
+.yx-menu-grid {
+  display: grid;
+  grid-template-columns: 4px 4px;
+  gap: 3px;
+}
+.yx-menu-grid i {
+  width: 4px;
+  height: 4px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+.yx-shop {
+  font: 700 12px/1 var(--body);
+  letter-spacing: 0.08em;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  padding: 9px 24px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+.yx-shop:hover {
+  background: var(--fg);
+  color: #e9dfcb;
+}
+.is-dark .yx-shop:hover {
+  color: var(--ink);
+}
+
+.yx-menu-panel {
+  position: fixed;
+  top: 84px;
+  right: 32px;
+  z-index: 6;
+  min-width: 220px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: rgb(245 240 230 / 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 50px rgb(36 31 23 / 0.18);
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease), visibility 0s 0.35s;
+}
+.yx-menu-panel.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+}
+.yx-menu-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.yx-menu-panel a {
+  display: block;
+  padding: 8px 0;
+  color: var(--ink);
+  text-decoration: none;
+  font: 500 13px/1.2 var(--body);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.yx-menu-panel a:hover {
+  color: var(--gold-deep);
+}
+
+/* ---- Hero ----------------------------------------------------------------- */
+.yx-hero,
+.yx-story,
+.yx-end {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+}
+.yx-eyebrow {
+  position: absolute;
+  left: 3.4vw;
+  top: max(92px, 11vh);
+  margin: 0;
+  font: 500 11px/1 var(--body);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--gold-deep);
+}
+.yx-title {
+  position: absolute;
+  left: 3.4vw;
+  top: calc(max(92px, 11vh) + 22px);
+  margin: 0;
+  font-family: var(--disp);
+  font-weight: 900;
+  font-size: clamp(54px, 7.4vw, 112px);
+  line-height: 1;
+  height: 1em;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  color: var(--ink);
+  overflow: hidden;
+  min-width: 60vw;
+}
+.yx-title span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+.yx-arrows {
+  position: absolute;
+  right: 3.2vw;
+  bottom: max(40px, 6vh);
+  display: flex;
+  gap: 16px;
+  pointer-events: auto;
+}
+.yx-arrow {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  border: 2px solid rgb(36 31 23 / 0.85);
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: 0 4px 18px rgb(80 60 30 / 0.12);
+  cursor: pointer;
+  transition: background 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.yx-arrow:hover {
+  background: rgb(255 255 255 / 0.32);
+  transform: scale(1.06);
+}
+.yx-arrow:active {
+  transform: scale(0.96);
+}
+.yx-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--sc)) 18%,
+    #fff 50%,
+    rgb(var(--sc)) 82%,
+    transparent
+  );
+  box-shadow: 0 0 22px 6px rgb(var(--sg) / 0.55), 0 0 70px 18px rgb(var(--sg) / 0.35);
+}
+
+/* ---- Story ---------------------------------------------------------------- */
+.yx-icons {
+  position: absolute;
+  left: 4.4vw;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  pointer-events: auto;
+}
+.yx-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.45s var(--ease), color 0.45s var(--ease), transform 0.45s var(--ease);
+}
+.yx-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.yx-icon:hover {
+  transform: scale(1.04);
+}
+.yx-icon.is-active {
+  background: var(--ink);
+  color: var(--gold);
+  transform: scale(1.08);
+}
+.yx-copy {
+  position: absolute;
+  left: 51.5vw;
+  top: 50%;
+  transform: translateY(-46%);
+  width: min(36vw, 520px);
+}
+.yx-tag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  font: 700 11px/1 var(--body);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: filter 0.5s var(--ease), opacity 0.5s var(--ease);
+}
+.yx-tag::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--gold);
+  flex: none;
+}
+.yx-stitle {
+  position: relative;
+  margin: 0 0 22px;
+  font-family: var(--disp);
+  font-weight: 900;
+  font-size: clamp(64px, 7.6vw, 118px);
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  min-height: 1.8em;
+}
+.yx-bars {
+  position: absolute;
+  inset: 0.08em 0 auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18em;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.yx-bars i {
+  display: block;
+  height: 0.62em;
+  border-radius: 0.12em;
+  background: rgb(36 31 23 / 0.18);
+  filter: blur(6px);
+}
+.yx-bars i:first-child {
+  width: 80%;
+}
+.yx-bars i:last-child {
+  width: 56%;
+}
+.yx-stitle.is-hidden .yx-bars {
+  opacity: 1;
+}
+.yx-stitle.is-hidden .yx-stext {
+  opacity: 0;
+}
+.yx-stext {
+  display: block;
+}
+.yx-sbody {
+  margin: 0;
+  font-size: clamp(15px, 1.25vw, 19px);
+  line-height: 1.6;
+  color: rgb(36 31 23 / 0.86);
+  transition: filter 0.5s var(--ease), opacity 0.5s var(--ease);
+}
+.is-blur {
+  filter: blur(8px);
+  opacity: 0;
+}
+
+/* ---- Lineup end ----------------------------------------------------------- */
+.yx-end {
+  color: var(--bone);
+}
+.yx-end::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 72% at 100% 100%, rgb(18 13 8 / 0.94), rgb(18 13 8 / 0.72) 45%, transparent 100%);
+}
+.yx-end-inner {
+  position: absolute;
+  right: 3.2vw;
+  bottom: max(40px, 6vh);
+  width: min(460px, calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+.yx-end-eyebrow {
+  margin: 0 0 14px;
+  font: 500 11px/1 var(--body);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.yx-end-title {
+  margin: 0 0 14px;
+  font-family: var(--disp);
+  font-weight: 900;
+  font-size: clamp(44px, 4.6vw, 76px);
+  line-height: 0.95;
+}
+.yx-end-body {
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: rgb(245 240 230 / 0.75);
+}
+.yx-end-ctas {
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+.yx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 28px;
+  border-radius: 999px;
+  border: 1.5px solid var(--gold);
+  color: var(--gold);
+  text-decoration: none;
+  font: 700 12px/1 var(--body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease);
+}
+.yx-btn:hover,
+.yx-btn-solid {
+  background: var(--gold);
+  color: var(--ink);
+}
+.yx-btn-solid:hover {
+  background: var(--bone);
+  border-color: var(--bone);
+}
+
+/* ---- Fallback ------------------------------------------------------------- */
+.is-failed .yx-track,
+.is-failed .yx-hero,
+.is-failed .yx-story,
+.is-failed .yx-end {
+  display: none;
+}
+.yx-fallback {
+  position: relative;
+  z-index: 3;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6vw;
+  padding: 100px 24px 40px;
+  flex-wrap: wrap;
+}
+.yx-fallback img {
+  width: min(260px, 60vw);
+  height: auto;
+}
+.yx-fallback h1 {
+  font-family: var(--disp);
+  font-size: 72px;
+  margin: 0 0 8px;
+}
+.yx-fallback p {
+  max-width: 320px;
+  margin: 0 0 24px;
+  line-height: 1.6;
+}
+
+/* ---- Responsive ----------------------------------------------------------- */
+@media (max-width: 820px), (orientation: portrait) {
+  .yx-nav {
+    height: 68px;
+  }
+  .yx-logo {
+    font-size: 18px;
+  }
+  .yx-nav-right {
+    right: 20px;
+    gap: 18px;
+  }
+  .yx-menu-word {
+    display: none;
+  }
+  .yx-menu-panel {
+    top: 68px;
+    right: 16px;
+  }
+  .yx-eyebrow,
+  .yx-title {
+    left: 20px;
+  }
+  .yx-eyebrow {
+    top: max(78px, 10vh);
+  }
+  .yx-title {
+    top: calc(max(78px, 10vh) + 20px);
+    font-size: clamp(46px, 13vw, 80px);
+    min-width: calc(100vw - 40px);
+  }
+  .yx-arrows {
+    right: 20px;
+    bottom: 20px;
+  }
+  .yx-arrow {
+    width: 48px;
+    height: 48px;
+  }
+  .yx-copy {
+    left: 20px;
+    right: 20px;
+    width: auto;
+    top: max(86px, 11vh);
+    transform: none;
+  }
+  .yx-stitle {
+    font-size: clamp(50px, 13vw, 84px);
+    margin-bottom: 14px;
+  }
+  .yx-sbody {
+    font-size: 15px;
+  }
+  .yx-icons {
+    left: auto;
+    right: 20px;
+    top: auto;
+    bottom: 20px;
+    transform: none;
+    flex-direction: row;
+    gap: 10px;
+  }
+  .yx-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .yx-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .yx-end::before {
+    background: linear-gradient(to bottom, rgb(18 13 8 / 0.85) 30%, transparent 55%);
+  }
+  .yx-end-inner {
+    left: 20px;
+    right: 20px;
+    top: max(80px, 10vh);
+    bottom: auto;
+    width: auto;
+    align-items: stretch;
+    text-align: left;
+  }
+  .yx-end-body {
+    font-size: 14px;
+    margin-bottom: 18px;
+  }
+  .yx-nav {
+    justify-content: flex-start;
+    padding-left: 20px;
+  }
+  .yx-story::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 52%;
+    background: linear-gradient(to bottom, rgb(241 232 215 / 0.94) 62%, rgb(241 232 215 / 0));
+  }
+  .yx-stitle {
+    min-height: 1em;
+  }
+  .yx-end-title {
+    font-size: clamp(46px, 13vw, 80px);
+  }
+  .yx-end-ctas .yx-btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 360px) {
+  .yx-logo {
+    font-size: 16px;
+  }
+  .yx-shop {
+    padding: 7px 11px;
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .yx-icons {
+    left: 3vw;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    flex-direction: column;
+    gap: 10px;
+  }
+  .yx-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .yx-copy {
+    left: 51.5vw;
+    right: auto;
+    width: 44vw;
+    top: 50%;
+    transform: translateY(-46%);
+  }
+  .yx-stitle,
+  .yx-title,
+  .yx-end-title {
+    font-size: clamp(40px, 6vw, 64px);
+  }
+  .yx-sbody {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yx-root *,
+  .yx-gl,
+  .yx-nav {
+    transition-duration: 0.01s !important;
+    animation: none !important;
+  }
+}

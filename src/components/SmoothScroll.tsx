@@ -30,7 +30,12 @@ export default function SmoothScroll() {
     lenisRef.current?.scrollTo(0, { immediate: true });
   }, [pathname]);
 
+  // /concept runs its own critically damped spring over the native scroll
+  // position; Lenis smoothing underneath it would double the lag.
+  const ownsScroll = pathname.startsWith("/concept");
+
   useEffect(() => {
+    if (ownsScroll) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     // Lenis drives scroll via a JS rAF loop calling `window.scrollTo` every
     // frame, which fights iOS Safari's native compositor-driven momentum/
@@ -81,7 +86,7 @@ export default function SmoothScroll() {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, []);
+  }, [ownsScroll]);
 
   return null;
 }
