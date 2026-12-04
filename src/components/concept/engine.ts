@@ -471,6 +471,7 @@ export function createEngine(opts: EngineOptions): Engine {
   const labelScale = !compact && window.innerWidth * (window.devicePixelRatio || 1) > 1300 ? 1 : 0.5;
   const droplets = makeDropletNormalMap();
   const labels = EDITIONS.map((ed) => makeLabelTextures(ed, fonts, aniso, labelScale));
+  stage("textures");
   const seg = compact ? 72 : 128;
   const bodyGeo = new THREE.CylinderGeometry(CR, CR, BODY_H, seg, 1, true, -Math.PI / 2, TAU);
   bodyGeo.translate(0, BODY_Y0 + BODY_H / 2, 0);

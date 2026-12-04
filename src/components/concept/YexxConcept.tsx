@@ -73,7 +73,10 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
     // from a screenshot.
     const t0 = performance.now();
     const stages: string[] = [];
-    const mark = (s: string) => stages.push(`${s} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+    const mark = (s: string) => {
+      stages.push(`${s} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+      if (s === "shaders") console.info("[yexx-concept] boot", stages.join(" · "));
+    };
     // Never leave a phone on the loader: if the scene isn't up in 45 s,
     // fall back to the static page.
     const watchdog = window.setTimeout(() => {
@@ -88,18 +91,27 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
           "system-ui, sans-serif";
         // Canvas text only renders in a font that has already loaded, so wait
         // for the exact weights the labels and manifesto use (capped, so a
-        // slow font never blocks the page forever).
+        // slow font never blocks the page forever). A font that fails to
+        // download (flaky mobile data, data saver, content blockers) rejects
+        // with "NetworkError: A network error occurred." That must not kill
+        // the scene: the labels just draw in the fallback face.
+        const loadFont = (spec: string) => document.fonts?.load(spec).catch(() => []) ?? Promise.resolve([]);
         await Promise.race([
           Promise.all([
-            document.fonts.load(`900 100px ${displayFamily}`),
-            document.fonts.load(`800 100px ${displayFamily}`),
-            document.fonts.load(`500 30px ${bodyFamily}`),
-            document.fonts.load(`700 30px ${bodyFamily}`),
+            loadFont(`900 100px ${displayFamily}`),
+            loadFont(`800 100px ${displayFamily}`),
+            loadFont(`500 30px ${bodyFamily}`),
+            loadFont(`700 30px ${bodyFamily}`),
           ]),
           new Promise((r) => setTimeout(r, 3000)),
         ]);
         mark("fonts");
-        const { createEngine } = await import("./engine");
+        // The three.js chunk is the biggest download on the page; on a
+        // dropped mobile connection give it one more try before giving up.
+        const loadEngine = () => import("./engine");
+        const { createEngine } = await loadEngine().catch(
+          () => new Promise<void>((r) => setTimeout(r, 1500)).then(loadEngine)
+        );
         if (cancelled) return;
         mark("code");
         engine = createEngine({
