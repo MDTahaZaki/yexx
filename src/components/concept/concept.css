@@ -63,10 +63,56 @@ body:has(#yexx-concept) > footer {
 .is-failed .yx-loader {
   opacity: 0;
 }
+.is-booted .yx-loader,
+.is-failed .yx-loader {
+  display: none;
+}
+.yx-loader-inner {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+}
 .yx-loader-mark {
   width: 44px;
   fill: var(--gold-deep);
   animation: yx-pulse 1.4s ease-in-out infinite;
+}
+/* Boot progress: YexxConcept sets --yx-boot (0..1) as each stage finishes.
+   Starts with a sliver so it reads as a progress bar from the first paint;
+   the shimmer runs on the compositor, so it keeps moving even while the
+   main thread is busy drawing the labels. */
+.yx-loader-bar {
+  --yx-boot: 0.06;
+  position: relative;
+  width: 72px;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgb(156 124 62 / 0.2);
+}
+.yx-loader-bar > i {
+  position: absolute;
+  inset: 0;
+  background: var(--gold-deep);
+  transform-origin: left;
+  transform: scaleX(var(--yx-boot));
+  transition: transform 0.5s var(--ease);
+}
+.yx-loader-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  animation: yx-shimmer 1.2s ease-in-out infinite;
+}
+@keyframes yx-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
 }
 @keyframes yx-pulse {
   50% {
@@ -662,5 +708,8 @@ body:has(#yexx-concept) > footer {
   .yx-nav {
     transition-duration: 0.01s !important;
     animation: none !important;
+  }
+  .yx-loader-bar::after {
+    display: none;
   }
 }

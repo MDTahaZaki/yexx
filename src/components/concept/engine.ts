@@ -458,7 +458,16 @@ export function createEngine(opts: EngineOptions): Engine {
   };
   const bgMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({ vertexShader: BG_VERT, fragmentShader: BG_FRAG, uniforms: bgU, depthTest: false, depthWrite: false })
+    new THREE.ShaderMaterial({
+      vertexShader: BG_VERT,
+      // The cloud fbm runs on every pixel of the screen; the two finest of
+      // its five octaves are invisible at phone size, so skip them there.
+      // Rescale so the cloud cover keeps the same density (0.96875 / 0.875).
+      fragmentShader: compact ? BG_FRAG.replace("i < 5;", "i < 3;").replace("return v;", "return v * 1.107;") : BG_FRAG,
+      uniforms: bgU,
+      depthTest: false,
+      depthWrite: false,
+    })
   );
   bgMesh.frustumCulled = false;
   bgScene.add(bgMesh);
@@ -983,32 +992,96 @@ export function createEngine(opts: EngineOptions): Engine {
   // ---------------------------------------------------------------------------
   let last = 0;
   let time = 0;
-  let frameAvg = 16.7;
-  let prLockUntil = 0;
-  let prLastChange = 0;
   let lastCenterEd = -1;
+
+  // ---- Frame pacing ---------------------------------------------------------
+  // Phones render at most ~60 fps, even on 90/120 Hz screens: a steady 60 is
+  // smoother than a 120 that keeps dipping, and it halves the GPU (and heat)
+  // load so the resolution can stay higher. rafMs tracks the display's
+  // refresh interval, so this works out to every frame at 60 Hz, every
+  // other frame at 120 Hz, and every frame at 90 Hz.
+  const capMs = compact ? 1000 / 60 : 0;
+  let rafMs = 16.7;
+  let lastRaf = 0;
+
+  // ---- Adaptive resolution --------------------------------------------------
+  // Measured over 0.5 s windows against the frame interval we're aiming for
+  // (the display's, or 60 fps on phones), so a 120 Hz screen or a phone in
+  // battery saver (30 Hz) isn't mistaken for a slow GPU. Drop fast, sized to
+  // the overload; climb slowly, in one 0.1 step after 3 s of comfortable
+  // frames, and stay below a level that just failed (for longer each time it
+  // fails again), so the canvas isn't reallocated back and forth.
+  const minPR = Math.min(0.7, maxPR);
+  let adaptFrom = Infinity; // set on reveal; the fade-in frames don't count
+  let winStart = 0;
+  let winFrames = 0;
+  let winSum = 0;
+  let goodWins = 0;
+  let ceilPR = maxPR;
+  let ceilUntil = 0;
+  let fails = 0;
+  const setPR = (pr: number) => {
+    if (Math.abs(pr - pixelRatio) < 0.001) return;
+    pixelRatio = pr;
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+  };
+  const adapt = (now: number, ms: number) => {
+    if (now < adaptFrom) return;
+    if (ms > 250) {
+      // Tab switch or a one-off stall: not a GPU signal.
+      winStart = winFrames = winSum = 0;
+      return;
+    }
+    if (!winStart) winStart = now;
+    winFrames++;
+    winSum += ms;
+    if (now - winStart < 500) return;
+    const avg = winSum / winFrames;
+    winStart = winFrames = winSum = 0;
+    const target = Math.max(rafMs, capMs);
+    if (avg > target * 1.2 && pixelRatio > minPR) {
+      // GPU-bound frame time scales with pixel count (pixelRatio²), so
+      // shrink by the overload, at least 12%, in one step.
+      const f = Math.min(0.88, Math.sqrt(target / avg));
+      fails++;
+      ceilPR = pixelRatio - 0.05;
+      ceilUntil = now + 8000 * 2 ** Math.min(fails - 1, 3);
+      goodWins = 0;
+      setPR(Math.max(minPR, Math.round(pixelRatio * f * 20) / 20));
+      return;
+    }
+    goodWins = avg < target * 1.08 ? goodWins + 1 : 0;
+    const cap = now < ceilUntil ? ceilPR : maxPR;
+    if (goodWins >= 6 && pixelRatio < cap - 0.001) {
+      goodWins = 0;
+      setPR(Math.min(cap, pixelRatio + 0.1));
+    }
+  };
+
+  // ---- Cached DOM writes ----------------------------------------------------
+  // Writing a style every frame, even the same value, makes the browser
+  // recompute styles; on the root it's the whole page. Only write changes.
+  const domCache = new Map<unknown, string>();
+  const changed = (key: unknown, v: string) => {
+    if (domCache.get(key) === v) return false;
+    domCache.set(key, v);
+    return true;
+  };
 
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    if (lastRaf) {
+      const g = now - lastRaf;
+      if (g > 4 && g < 50) rafMs = lerp(rafMs, g, 0.1);
+    }
+    lastRaf = now;
+    if (capMs && last && now - last < capMs - rafMs * 0.5) return;
     const rawDt = last ? (now - last) / 1000 : 1 / 60;
     last = now;
     const dt = Math.min(rawDt, 0.05);
     time += dt;
-
-    // Adaptive pixel ratio.
-    if (rawDt < 0.1) frameAvg = lerp(frameAvg, rawDt * 1000, 0.05);
-    if (frameAvg > 19.5 && pixelRatio > 0.7 && now - prLastChange > 1000) {
-      pixelRatio = Math.max(0.7, pixelRatio - 0.15);
-      prLockUntil = now + 8000;
-      prLastChange = now;
-      renderer.setPixelRatio(pixelRatio);
-      resize();
-    } else if (frameAvg < 17.3 && pixelRatio < maxPR && now > prLockUntil && now - prLastChange > 1200) {
-      pixelRatio = Math.min(maxPR, pixelRatio + 0.05);
-      prLastChange = now;
-      renderer.setPixelRatio(pixelRatio);
-      resize();
-    }
+    adapt(now, rawDt * 1000);
 
     // Scroll spring, sub-stepped at 240 Hz.
     const target = window.scrollY / window.innerHeight;
@@ -1072,7 +1145,8 @@ export function createEngine(opts: EngineOptions): Engine {
       const hv = hovered >= 0 && cn === cans[hovered] && heroActive() ? 1 : 0;
       cn.hover = lerp(cn.hover, hv, damp(dt, 10));
     }
-    canvas.style.cursor = dragging ? "grabbing" : hovered >= 0 ? "pointer" : heroActive() ? "grab" : "";
+    const cursor = dragging ? "grabbing" : hovered >= 0 ? "pointer" : heroActive() ? "grab" : "";
+    if (changed("cursor", cursor)) canvas.style.cursor = cursor;
 
     // ---- Can poses ----------------------------------------------------------
     for (let i = 0; i < N; i++) {
@@ -1222,9 +1296,13 @@ export function createEngine(opts: EngineOptions): Engine {
     setLayer(el.hero, heroO);
     setLayer(el.story, storyO);
     setLayer(el.end, endO);
-    root.classList.toggle("is-dark", Y > 5.3);
-    root.style.setProperty("--sc", cssRgb(glowCol));
-    root.style.setProperty("--sg", cssRgb(glowCol));
+    const dark = Y > 5.3;
+    if (changed("dark", dark ? "1" : "")) root.classList.toggle("is-dark", dark);
+    const sc = cssRgb(glowCol);
+    if (changed("sc", sc)) {
+      root.style.setProperty("--sc", sc);
+      root.style.setProperty("--sg", sc);
+    }
 
     renderer.clear();
     renderer.render(bgScene, bgCam);
@@ -1233,13 +1311,17 @@ export function createEngine(opts: EngineOptions): Engine {
 
   function setLayer(node: HTMLElement | null, o: number) {
     if (!node) return;
-    node.style.opacity = o.toFixed(3);
-    node.style.visibility = o < 0.01 ? "hidden" : "visible";
+    const op = o.toFixed(3);
+    if (changed(node, op)) {
+      node.style.opacity = op;
+      node.style.visibility = o < 0.01 ? "hidden" : "visible";
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Boot: precompile every program, then fade in.
   // ---------------------------------------------------------------------------
+  let bootedTimer = 0;
   (async () => {
     try {
       cans.forEach((c) => (c.group.visible = true));
@@ -1264,10 +1346,30 @@ export function createEngine(opts: EngineOptions): Engine {
       }
       if (disposed) return;
       stage("shaders");
+      // Warm-up draw while the canvas is still hidden behind the loader: it
+      // uploads every label, normal and manifesto texture to the GPU now,
+      // instead of in the first visible frame (a visible hitch on phones,
+      // right as the intro starts). Then give the GPU two frames to finish.
+      renderer.clear();
+      renderer.render(bgScene, bgCam);
+      renderer.render(scene, camera);
+      // (Capped: a background tab never fires rAF.)
+      await Promise.race([
+        new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+        new Promise<void>((r) => setTimeout(r, 300)),
+      ]);
+      if (disposed) return;
+      stage("upload");
       // Snap the scroll spring to wherever the page was restored to.
       Y = window.scrollY / window.innerHeight;
       ready = true;
+      // The canvas fades in over 1 s; judge GPU speed only after that.
+      adaptFrom = performance.now() + 1500;
       root.classList.add("is-ready");
+      // Once the loader has faded (0.6 s), take it out of layout: its CSS
+      // animations would otherwise keep running behind the scene and cost a
+      // style recalc every frame.
+      bootedTimer = window.setTimeout(() => root.classList.add("is-booted"), 700);
       if (rm) {
         introUiShown = true;
         root.classList.add("is-intro-ui");
@@ -1282,6 +1384,7 @@ export function createEngine(opts: EngineOptions): Engine {
     destroy() {
       disposed = true;
       clearTimeout(lostTimer);
+      clearTimeout(bootedTimer);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
       cancelAnimationFrame(raf);

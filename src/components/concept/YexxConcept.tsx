@@ -41,7 +41,18 @@ const ICONS = [
     <rect x="16" y="7" width="4" height="13" rx="1.6" />
   </g>,
 ];
-const ICON_LABELS = ["Natural energy", "Sharp focus", "Zero sugar", "The lineup"];
+/** How far along the loader bar is once each boot stage has finished. */
+const BOOT_PROGRESS: Record<string, number> = {
+  fonts: 0.22,
+  code: 0.5,
+  gl: 0.62,
+  textures: 0.78,
+  built: 0.86,
+  shaders: 0.94,
+  upload: 1,
+};
+
+const ICON_LABELS =["Natural energy", "Sharp focus", "Zero sugar", "The lineup"];
 
 const YMark = ({ className }: { className?: string }) => (
   <svg className={className} viewBox="0 0 517 581" aria-hidden="true">
@@ -53,6 +64,7 @@ const YMark = ({ className }: { className?: string }) => (
 export default function YexxConcept({ displayFamily, displayClass }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
   const [failed, setFailed] = useState(false);
   const [failReason, setFailReason] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -75,7 +87,9 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
     const stages: string[] = [];
     const mark = (s: string) => {
       stages.push(`${s} ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-      if (s === "shaders") console.info("[yexx-concept] boot", stages.join(" · "));
+      const p = BOOT_PROGRESS[s];
+      if (p !== undefined) barRef.current?.style.setProperty("--yx-boot", String(p));
+      if (s === "upload") console.info("[yexx-concept] boot", stages.join(" · "));
     };
     // Never leave a phone on the loader: if the scene isn't up in 45 s,
     // fall back to the static page.
@@ -146,7 +160,12 @@ export default function YexxConcept({ displayFamily, displayClass }: Props) {
       <canvas ref={canvasRef} className="yx-gl" aria-hidden="true" />
 
       <div className="yx-loader" aria-hidden="true">
-        <YMark className="yx-loader-mark" />
+        <div className="yx-loader-inner">
+          <YMark className="yx-loader-mark" />
+          <span className="yx-loader-bar" ref={barRef}>
+            <i />
+          </span>
+        </div>
       </div>
 
       <header className="yx-nav">
